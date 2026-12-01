@@ -2,10 +2,12 @@
 
 > One tool to manage your Linux configurations.
 
-DotHub Core is a lightweight Linux dotfile manager written in Go with no external dependencies. It detects your environment, discovers configuration files, tracks them in a local git repository, and restores them safely — with a verified backup snapshot before every overwrite.
+DotHub Core is a lightweight Linux dotfile manager written in Go with no external dependencies. It detects your environment, discovers configuration files, tracks them in a local git repository, and restores them safely — with a verified, sha256-checked backup snapshot before every overwrite.
 
 **Category:** Frankenstein — Kiroween 2026  
-**Language:** Go 1.21+ · standard library only · external `git` via `os/exec`
+**Language:** Go 1.21+ · standard library only · external `git` via `os/exec`  
+**Version:** v0.1.0
+
 ---
 
 ## The Problem
@@ -33,6 +35,7 @@ No reinventing git internals. No external Go modules. Just the right pieces asse
 
 - Go 1.21 or later
 - `git` on `$PATH`
+- Linux (reads `/etc/os-release`; storage under `~/.local/share/dothub/`)
 
 ---
 
@@ -44,7 +47,7 @@ go install github.com/zephyrPr1me/dothub-core/cmd/dothub@latest
 
 # Or clone and build locally
 git clone https://github.com/zephyrPr1me/dothub-core
-cd dothub
+cd dothub-core
 make build          # → ./bin/dothub
 ./bin/dothub help
 ```
@@ -64,7 +67,7 @@ dothub v0.1.0 (commit c1c3dcc, built 2026-12-01T14:26:36Z)
 # 1. Create the storage directory and initialise the git repo
 dothub init
 
-# 2. Inspect your environment (distro, shell, git location)
+# 2. Inspect your environment (distro, login shell, git location)
 dothub detect
 
 # 3. See which known dotfiles exist in your home directory
@@ -101,7 +104,7 @@ dothub restore .zshrc --commit a72a1f2 --yes
 | Command | Description |
 |---|---|
 | `dothub init` | Create `~/.local/share/dothub/` layout and `git init` the repo |
-| `dothub detect` | Print distro, shell, home directory, and git availability |
+| `dothub detect` | Print distro, login shell, home directory, and git availability |
 | `dothub scan` | Check which known dotfiles exist under `$HOME` |
 | `dothub add <path>` | Copy a dotfile into the repo and record it in `manifest.json` |
 | `dothub save -m "<msg>"` | Sync live files, stage everything, create a git commit |
@@ -121,23 +124,23 @@ dothub restore .zshrc --commit a72a1f2 --yes
 **`add` accepts any of:**
 - Short name: `dothub add .bashrc` (resolved from `$HOME`)
 - Tilde path: `dothub add ~/.config/starship.toml`
-- Absolute path: `dothub add /home/arthas/.gitconfig`
+- Absolute path: `dothub add /home/user/.gitconfig`
 
 ---
 
 ## Storage Layout
 
 ```
-~/.local/share/dothub/
+~/.local/share/dothub/          (mode 0700)
 ├── repo/
-│   ├── .git/                        standard git repository
-│   ├── home/
-│   │   ├── .bashrc                  tracked copies of your dotfiles
+│   ├── .git/                   standard git repository
+│   ├── home/                   (mode 0700)
+│   │   ├── .bashrc             tracked copies of your dotfiles  (mode 0600)
 │   │   ├── .zshrc
 │   │   └── .gitconfig
-│   └── manifest.json                path map + sha256 + timestamps
-└── backups/
-    ├── .bashrc.20261201-191311-564831928.bak
+│   └── manifest.json           path map + sha256 + timestamps  (mode 0600)
+└── backups/                    (mode 0700)
+    ├── .bashrc.20261201-191311-564831928.bak   (mode 0600)
     └── .zshrc.20261202-083045-123456789.bak
 ```
 
@@ -148,7 +151,7 @@ dothub restore .zshrc --commit a72a1f2 --yes
   "version": "1",
   "files": {
     ".bashrc": {
-      "original_path": "/home/arthas/.bashrc",
+      "original_path": "/home/user/.bashrc",
       "repo_path": "home/.bashrc",
       "sha256": "5f54979e8f5058bf67f5e779825d0908f16c4e25e5dbbc987bf780d3b311e39a",
       "updated_at": "2026-12-01T14:05:45Z"
@@ -156,6 +159,19 @@ dothub restore .zshrc --commit a72a1f2 --yes
   }
 }
 ```
+
+---
+
+## Security
+
+Dotfiles often contain API tokens, SSH config, and shell secrets. DotHub applies conservative defaults throughout:
+
+- **Restrictive permissions.** All storage directories are created `0700`. Copied config files, the manifest, and backup snapshots are all written `0600`. `os.Chmod` is called after `os.MkdirAll` to tighten permissions on directories that already exist.
+- **Symlink rejection.** `dothub add` uses `os.Lstat` and refuses to track symbolic links. `filepath.EvalSymlinks` is applied to both the source path and `$HOME` to prevent directory-traversal via symlinked path components.
+- **Restore destination validation.** Before overwriting any file, the `OriginalPath` stored in `manifest.json` is re-validated: symlinks at the destination are rejected, and the resolved path must remain inside `$HOME`.
+- **Backup before overwrite.** Every restore snapshots the live file to `backups/` and sha256-verifies the copy matches the source. If the backup fails, the restore is aborted.
+- **Atomic writes.** Every file write goes through a `.tmp` sibling followed by `os.Rename` to prevent partial writes from leaving the system in an inconsistent state.
+- **No system mutations.** `detect`, `scan`, `add`, `save`, and `diff` never modify `/etc`, install packages, or execute shell scripts.
 
 ---
 
@@ -173,15 +189,15 @@ internal/
 ├── scanner/scan.go             Checks known dotfiles under $HOME
 ├── git/git.go                  os/exec wrapper: Add, Commit, Log, Diff, Show, ResolveRev
 ├── backup/backup.go            Timestamped snapshot with sha256 verification
-└── restore/restore.go          resolve → backup → git show → write → verify
+└── restore/restore.go          resolve → validate → backup → write → verify
 ```
 
-**Design constraints:**
+**Design constraints (from steering rules):**
 - Standard library only — zero external Go modules.
 - `git` is an external CLI tool; no git internals are reimplemented.
-- Every restore backs up the live file first. If the backup fails, the restore aborts.
-- All file writes are atomic: write to a `.tmp` sibling, then `os.Rename` into place.
-- Build metadata (version, commit, build time) is injected at compile time via `-ldflags`.
+- `manifest.json` is the single source of truth for all path mapping.
+- All file writes are atomic: write `.tmp` → `os.Rename`.
+- Build metadata (version, commit, build time) is injected via `-ldflags`.
 
 ---
 
@@ -205,7 +221,7 @@ make help       # list all targets
 
 All tests use `t.TempDir()` and `t.Setenv("HOME", ...)` for full filesystem isolation — they never touch your real home directory. Running `make test` from a clean checkout is safe on any machine.
 
-Current coverage: **restore 78 %** · **backup 66 %** · **config 60 %** · **cli 47 %**
+Current coverage: **restore 76 %** · **backup 67 %** · **config 60 %** · **cli 48 %**
 
 ---
 
