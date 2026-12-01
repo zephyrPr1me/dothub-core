@@ -146,6 +146,56 @@ func Diff(repoDir string) (string, error) {
 	return strings.TrimSpace(combined), nil
 }
 
+// Show retrieves the raw byte content of a file at a given revision.
+// rev is any git revision expression (commit hash, HEAD, HEAD~1, etc.).
+// path is the path relative to the repository root (e.g. "home/.bashrc").
+// Returns ErrRevNotFound when the revision or path does not exist.
+func Show(repoDir, rev, path string) ([]byte, error) {
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return nil, fmt.Errorf("git not found in PATH — please install git first")
+	}
+
+	var outBuf, errBuf bytes.Buffer
+	cmd := exec.Command(gitBin, "show", rev+":"+path)
+	cmd.Dir = repoDir
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.ToLower(errBuf.String())
+		if strings.Contains(msg, "does not exist") ||
+			strings.Contains(msg, "unknown revision") ||
+			strings.Contains(msg, "bad revision") ||
+			strings.Contains(msg, "invalid object") ||
+			strings.Contains(msg, "not a valid object") {
+			return nil, ErrRevNotFound
+		}
+		return nil, fmt.Errorf("git show failed: %s", strings.TrimSpace(errBuf.String()))
+	}
+	return outBuf.Bytes(), nil
+}
+
+// ErrRevNotFound is returned by Show when the requested revision or path
+// does not exist in the repository.
+var ErrRevNotFound = fmt.Errorf("revision or path not found in repository")
+
+// ResolveRev resolves a revision expression to its full commit hash.
+// Returns ErrRevNotFound when the revision is invalid.
+func ResolveRev(repoDir, rev string) (string, error) {
+	stdout, errOut, err := run(repoDir, "rev-parse", "--verify", rev)
+	if err != nil {
+		msg := strings.ToLower(errOut)
+		if strings.Contains(msg, "unknown revision") ||
+			strings.Contains(msg, "not a valid object") ||
+			strings.Contains(msg, "needed a single revision") {
+			return "", ErrRevNotFound
+		}
+		return "", fmt.Errorf("git rev-parse failed: %s", strings.TrimSpace(errOut))
+	}
+	return strings.TrimSpace(stdout), nil
+}
+
 // ShortHash truncates a commit hash to 7 characters for display purposes.
 func ShortHash(hash string) string {
 	if len(hash) > 7 {
