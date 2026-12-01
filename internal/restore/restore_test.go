@@ -14,6 +14,8 @@ import (
 
 // newTestRepo sets up a minimal DotHub-style git repository in a temp dir
 // with one commit containing home/.bashrc, and returns the populated Paths.
+// It redirects $HOME to the fake live-home directory so that all path
+// validation (symlink checks, home-boundary checks) works correctly.
 func newTestRepo(t *testing.T) (config.Paths, config.Manifest) {
 	t.Helper()
 
@@ -24,7 +26,7 @@ func newTestRepo(t *testing.T) (config.Paths, config.Manifest) {
 	manifestPath := filepath.Join(repoDir, "manifest.json")
 
 	for _, d := range []string{homeDir, backupsDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,7 +52,7 @@ func newTestRepo(t *testing.T) (config.Paths, config.Manifest) {
 	// Write a known file.
 	bashrcContent := []byte("# test bashrc\nexport TEST=1\n")
 	bashrcInRepo := filepath.Join(homeDir, ".bashrc")
-	if err := os.WriteFile(bashrcInRepo, bashrcContent, 0o644); err != nil {
+	if err := os.WriteFile(bashrcInRepo, bashrcContent, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -59,13 +61,16 @@ func newTestRepo(t *testing.T) (config.Paths, config.Manifest) {
 		t.Fatal(err)
 	}
 
-	// Create a fake live home dir inside temp so restore writes there.
+	// Create a fake live home dir and redirect $HOME there.
+	// This ensures safeResolveDst's home-boundary check passes.
 	liveHome := filepath.Join(base, "livehome")
-	if err := os.MkdirAll(liveHome, 0o755); err != nil {
+	if err := os.MkdirAll(liveHome, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("HOME", liveHome)
+
 	liveBashrc := filepath.Join(liveHome, ".bashrc")
-	if err := os.WriteFile(liveBashrc, []byte("# old content"), 0o644); err != nil {
+	if err := os.WriteFile(liveBashrc, []byte("# old content"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -218,11 +223,8 @@ func TestRestore_CancelledByUser(t *testing.T) {
 func TestRestore_TildeTarget(t *testing.T) {
 	paths, m := newTestRepo(t)
 
-	// Point $HOME at the fake live-home directory that newTestRepo created so
-	// that the "~/.bashrc" tilde expansion resolves to the entry in the manifest.
-	liveHome := filepath.Dir(m.Files[".bashrc"].OriginalPath)
-	t.Setenv("HOME", liveHome)
-
+	// $HOME is already set to liveHome by newTestRepo.
+	// Confirm that "~/.bashrc" resolves to the same entry as ".bashrc".
 	opts := restore.Options{
 		Target: "~/.bashrc",
 		Yes:    true,

@@ -89,14 +89,16 @@ func parseOSRelease() string {
 func PrintReport(info Info) {
 	fmt.Println("Environment")
 	fmt.Println("───────────")
-	fmt.Printf("  Distro  : %s\n", orUnknown(info.Distro))
-	fmt.Printf("  Shell   : %s\n", orUnknown(info.Shell))
-	fmt.Printf("  Home    : %s\n", orUnknown(info.Home))
+	fmt.Printf("  Distro       : %s\n", orUnknown(info.Distro))
+	// $SHELL is the user's default login shell, not necessarily the shell
+	// running the current process.
+	fmt.Printf("  Default shell: %s\n", orUnknown(info.Shell))
+	fmt.Printf("  Home         : %s\n", orUnknown(info.Home))
 
 	if info.GitPath != "" {
-		fmt.Printf("  Git     : %s ✓\n", info.GitPath)
+		fmt.Printf("  Git          : %s ✓\n", info.GitPath)
 	} else {
-		fmt.Println("  Git     : not found in PATH ✗")
+		fmt.Println("  Git          : not found in PATH ✗")
 	}
 }
 

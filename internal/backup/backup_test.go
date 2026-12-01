@@ -104,12 +104,31 @@ func TestSnapshot_MissingSourceFails(t *testing.T) {
 func TestSnapshot_DirectorySourceFails(t *testing.T) {
 	dir := t.TempDir()
 	subdir := filepath.Join(dir, "subdir")
-	if err := os.Mkdir(subdir, 0o755); err != nil {
+	if err := os.Mkdir(subdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	_, err := backup.Snapshot(subdir, dir)
 	if err == nil {
 		t.Fatal("expected error when source is a directory, got nil")
+	}
+}
+
+func TestSnapshot_SymlinkSourceFails(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.txt")
+	link := filepath.Join(dir, "link.txt")
+	if err := os.WriteFile(real, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	_, err := backup.Snapshot(link, filepath.Join(dir, "backups"))
+	if err == nil {
+		t.Fatal("expected error when source is a symlink, got nil")
+	}
+	if !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("error should mention 'symbolic link': %v", err)
 	}
 }
 

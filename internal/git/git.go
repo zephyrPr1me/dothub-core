@@ -36,16 +36,10 @@ func run(repoDir string, args ...string) (stdout string, stderr string, err erro
 }
 
 // EnsureUserConfig sets a local user.name and user.email inside repoDir when
-// neither a local nor global value is configured.  Commits fail without these,
-// so we set a sensible fallback instead of failing silently.
+// the values are not already configured (local or global).  Both fields are
+// checked independently because some systems have one but not the other.
 func EnsureUserConfig(repoDir string) error {
-	// Check whether user.name is already resolvable (local or global).
-	stdout, _, err := run(repoDir, "config", "user.name")
-	if err == nil && strings.TrimSpace(stdout) != "" {
-		return nil // already configured
-	}
-
-	// Derive a fallback from the OS user.
+	// Derive fallbacks from the OS environment.
 	name := os.Getenv("USER")
 	if name == "" {
 		name = "dothub"
@@ -56,12 +50,23 @@ func EnsureUserConfig(repoDir string) error {
 	}
 	email := name + "@" + host
 
-	if _, _, err := run(repoDir, "config", "user.name", name); err != nil {
-		return fmt.Errorf("cannot set git user.name: %w", err)
+	// Check and set user.name if missing.
+	nameOut, _, nameErr := run(repoDir, "config", "user.name")
+	if nameErr != nil || strings.TrimSpace(nameOut) == "" {
+		if _, _, err := run(repoDir, "config", "user.name", name); err != nil {
+			return fmt.Errorf("cannot set git user.name: %w", err)
+		}
 	}
-	if _, _, err := run(repoDir, "config", "user.email", email); err != nil {
-		return fmt.Errorf("cannot set git user.email: %w", err)
+
+	// Check and set user.email independently — a system can have one but not
+	// the other, which still causes commits to fail.
+	emailOut, _, emailErr := run(repoDir, "config", "user.email")
+	if emailErr != nil || strings.TrimSpace(emailOut) == "" {
+		if _, _, err := run(repoDir, "config", "user.email", email); err != nil {
+			return fmt.Errorf("cannot set git user.email: %w", err)
+		}
 	}
+
 	return nil
 }
 
@@ -98,20 +103,22 @@ type LogEntry struct {
 }
 
 // Log returns the commit history of repoDir in chronological-descending order.
-// Returns an empty slice when there are no commits yet.
+// Returns an empty slice (no error) only when the repository has no commits yet.
+// All other git failures are returned as errors.
 func Log(repoDir string) ([]LogEntry, error) {
-	// Format: hash<US>date<US>subject<RS>  (US=\x1f, RS=\x1e used as safe delimiters)
-	stdout, _, err := run(repoDir, "log",
+	// Format: hash<US>date<US>subject<RS>  (US=\x1f, RS=\x1e as safe delimiters)
+	stdout, errOut, err := run(repoDir, "log",
 		"--format=%H\x1f%ad\x1f%s\x1e",
 		"--date=format:%Y-%m-%d %H:%M",
 	)
 	if err != nil {
-		// No commits yet is not an error worth surfacing as one.
-		if strings.Contains(stdout+err.Error(), "does not have any commits") ||
-			strings.Contains(stdout, "fatal") {
+		combined := strings.ToLower(stdout + errOut)
+		// "does not have any commits" is the only expected empty-repo message.
+		if strings.Contains(combined, "does not have any commits") ||
+			strings.Contains(combined, "bad default revision") {
 			return nil, nil
 		}
-		return nil, nil // any other git failure here is benign for history
+		return nil, fmt.Errorf("git log failed: %s", strings.TrimSpace(errOut))
 	}
 
 	var entries []LogEntry
@@ -135,12 +142,18 @@ func Log(repoDir string) ([]LogEntry, error) {
 
 // Diff returns the unified diff between the working tree and the last commit
 // for all tracked files in repoDir.  When there is no diff, an empty string is
-// returned.  An error is only returned for hard failures (git not found, etc.).
+// returned.  Errors from git are propagated to the caller.
 func Diff(repoDir string) (string, error) {
-	// First check the index (staged changes).
-	stagedOut, _, _ := run(repoDir, "diff", "--cached")
-	// Then check unstaged / untracked-new-file differences.
-	unstagedOut, _, _ := run(repoDir, "diff")
+	// Staged changes (index vs HEAD).
+	stagedOut, stagedErr, err := run(repoDir, "diff", "--cached")
+	if err != nil {
+		return "", fmt.Errorf("git diff --cached failed: %s", strings.TrimSpace(stagedErr))
+	}
+	// Unstaged changes (working tree vs index).
+	unstagedOut, unstagedErr, err := run(repoDir, "diff")
+	if err != nil {
+		return "", fmt.Errorf("git diff failed: %s", strings.TrimSpace(unstagedErr))
+	}
 
 	combined := strings.TrimSpace(stagedOut) + strings.TrimSpace(unstagedOut)
 	return strings.TrimSpace(combined), nil

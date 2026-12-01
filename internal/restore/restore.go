@@ -116,8 +116,14 @@ func Run(paths config.Paths, m config.Manifest, opts Options) (Result, error) {
 	}
 
 	// ── 5. Backup live file (if it exists) ───────────────────────────────
+	// Validate the destination from the manifest before trusting it.
+	dst, err = safeResolveDst(entry.OriginalPath)
+	if err != nil {
+		return Result{}, fmt.Errorf("restore destination is unsafe: %w", err)
+	}
+
 	var bakPath string
-	if _, statErr := os.Stat(dst); statErr == nil {
+	if _, statErr := os.Lstat(dst); statErr == nil {
 		bakPath, err = backup.Snapshot(dst, paths.BackupsDir)
 		if err != nil {
 			return Result{}, fmt.Errorf("backup failed — restore aborted: %w", err)
@@ -128,12 +134,12 @@ func Run(paths config.Paths, m config.Manifest, opts Options) (Result, error) {
 	}
 
 	// ── 6. Write restored content ─────────────────────────────────────────
-	// Preserve original permissions when possible; fall back to 0644.
-	mode := os.FileMode(0o644)
-	if srcInfo, statErr := os.Stat(dst); statErr == nil {
+	// Preserve original permissions when possible; fall back to 0600.
+	mode := os.FileMode(0o600)
+	if srcInfo, statErr := os.Lstat(dst); statErr == nil && srcInfo.Mode().IsRegular() {
 		mode = srcInfo.Mode()
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return Result{}, fmt.Errorf("cannot create parent directory for restore: %w", err)
 	}
 	tmp := dst + ".restore.tmp"
@@ -213,4 +219,42 @@ func resolveTarget(raw string, m config.Manifest) (string, config.FileEntry, err
 func isYes(s string) bool {
 	s = strings.TrimSpace(strings.ToLower(s))
 	return s == "y" || s == "yes"
+}
+
+// safeResolveDst validates that the destination path from the manifest is a
+// safe restore target: it must not be a symlink and must not escape $HOME
+// after resolving any symlinks in its parent directories.
+func safeResolveDst(dst string) (string, error) {
+	// Check the path itself first (Lstat does not follow the final component).
+	info, err := os.Lstat(dst)
+	if err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("cannot stat destination: %w", err)
+	}
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%s is a symbolic link — refusing to overwrite", dst)
+	}
+
+	// Resolve symlinks in the parent directory to guard against traversal.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(dst))
+	if err != nil {
+		// Parent doesn't exist yet — that's fine, it will be created.
+		return dst, nil
+	}
+	resolved := filepath.Join(parent, filepath.Base(dst))
+
+	// Confirm the resolved path is still inside $HOME.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	realHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		realHome = home
+	}
+	rel, err := filepath.Rel(realHome, resolved)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return "", fmt.Errorf("resolved path %s is outside home directory", resolved)
+	}
+
+	return resolved, nil
 }

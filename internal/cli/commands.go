@@ -57,9 +57,15 @@ func cmdInit() error {
 		return err
 	}
 
+	// Create required directories with restrictive permissions.
+	// MkdirAll does not change permissions on already-existing directories,
+	// so we Chmod each one explicitly afterwards.
 	for _, dir := range []string{paths.HomeDir, paths.BackupsDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("cannot create directory %s: %w", dir, err)
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return fmt.Errorf("cannot set permissions on %s: %w", dir, err)
 		}
 	}
 
@@ -144,19 +150,37 @@ func cmdAdd(args []string) error {
 		return err
 	}
 
-	info, err := os.Stat(src)
+	// Use Lstat (not Stat) so we see the symlink itself, not its target.
+	linfo, err := os.Lstat(src)
 	if err != nil {
 		return fmt.Errorf("file not found: %s", src)
 	}
-	if !info.Mode().IsRegular() {
+	if linfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symbolic link — DotHub tracks regular files only\n"+
+			"  Resolve the real path and add that directly", src)
+	}
+	if !linfo.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", src)
 	}
+
+	// Resolve any symlinks in the path components (directory traversal safety).
+	realSrc, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return fmt.Errorf("cannot resolve real path of %s: %w", src, err)
+	}
+	src = realSrc
 
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(home, src)
+
+	// Re-verify after symlink resolution that we are still inside $HOME.
+	realHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		realHome = home
+	}
+	rel, err := filepath.Rel(realHome, src)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return fmt.Errorf("file must be inside your home directory (%s)", home)
 	}

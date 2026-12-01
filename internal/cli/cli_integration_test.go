@@ -143,6 +143,29 @@ func TestCLI_Add_OutsideHomeFails(t *testing.T) {
 	}
 }
 
+func TestCLI_Add_SymlinkFails(t *testing.T) {
+	home := withTempHome(t)
+	mustRun(t, "init")
+
+	// Create a real file and a symlink pointing to it.
+	real := filepath.Join(home, ".real_secret")
+	link := filepath.Join(home, ".bashrc")
+	if err := os.WriteFile(real, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+
+	err := runCLI(t, "add", ".bashrc")
+	if err == nil {
+		t.Fatal("expected error for symlink, got nil")
+	}
+	if !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("error should mention 'symbolic link': %v", err)
+	}
+}
+
 func TestCLI_Add_UpdatesExistingEntry(t *testing.T) {
 	home := withTempHome(t)
 	mustRun(t, "init")

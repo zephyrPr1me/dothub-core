@@ -49,8 +49,9 @@ func Load(path string) (Manifest, error) {
 }
 
 // Save marshals m and atomically overwrites the manifest at path.
-// It writes to a sibling temp file first so a crash cannot leave the
-// manifest partially written.
+// The manifest is written with mode 0600 — it records file paths and checksums
+// that may be sensitive.  Writes via a sibling temp file so a crash cannot
+// leave the manifest partially written.
 func Save(path string, m Manifest) error {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -58,7 +59,7 @@ func Save(path string, m Manifest) error {
 	}
 
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return fmt.Errorf("cannot write manifest temp file: %w", err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -84,9 +85,10 @@ func HashFile(path string) (string, error) {
 }
 
 // CopyFile copies src to dst, creating parent directories as needed.
-// dst is written atomically via a temp file.
+// dst is written with mode 0600 (config files may contain tokens/keys) and
+// atomically via a temp file.
 func CopyFile(src, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return fmt.Errorf("cannot create destination directory: %w", err)
 	}
 
@@ -97,7 +99,7 @@ func CopyFile(src, dst string) error {
 	defer in.Close()
 
 	tmp := dst + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("cannot create destination temp file: %w", err)
 	}

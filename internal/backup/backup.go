@@ -20,14 +20,21 @@ import (
 // source before returning; the function aborts and removes the partial backup
 // file if the hashes do not match.
 func Snapshot(src, backupsDir string) (backupPath string, err error) {
-	if err := os.MkdirAll(backupsDir, 0o755); err != nil {
+	if err := os.MkdirAll(backupsDir, 0o700); err != nil {
 		return "", fmt.Errorf("cannot create backups directory: %w", err)
 	}
+	// Chmod in case the directory already existed with looser permissions.
+	if err := os.Chmod(backupsDir, 0o700); err != nil {
+		return "", fmt.Errorf("cannot set permissions on backups directory: %w", err)
+	}
 
-	// Stat the source so we can replicate its permissions.
-	srcInfo, err := os.Stat(src)
+	// Use Lstat so a symlink in place of the source is detected, not followed.
+	srcInfo, err := os.Lstat(src)
 	if err != nil {
 		return "", fmt.Errorf("cannot stat source file for backup: %w", err)
+	}
+	if srcInfo.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("backup source is a symbolic link: %s", src)
 	}
 	if !srcInfo.Mode().IsRegular() {
 		return "", fmt.Errorf("backup source is not a regular file: %s", src)
@@ -38,8 +45,8 @@ func Snapshot(src, backupsDir string) (backupPath string, err error) {
 	basename := filepath.Base(src)
 	backupPath = filepath.Join(backupsDir, basename+"."+ts+".bak")
 
-	// Copy preserving permissions.
-	if err := copyWithPerms(src, backupPath, srcInfo.Mode()); err != nil {
+	// Copy with 0600 — backup files may contain tokens/keys.
+	if err := copyWithPerms(src, backupPath, 0o600); err != nil {
 		return "", fmt.Errorf("cannot write backup file: %w", err)
 	}
 
@@ -67,6 +74,7 @@ func Snapshot(src, backupsDir string) (backupPath string, err error) {
 
 // copyWithPerms copies src → dst with explicit file mode.
 // dst is written atomically via a sibling temp file.
+// The temp file itself is always created with the target mode.
 func copyWithPerms(src, dst string, mode os.FileMode) error {
 	in, err := os.Open(src)
 	if err != nil {
