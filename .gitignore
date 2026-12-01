@@ -1,12 +1,8 @@
-# Зависимости и сборки
-node_modules/
-__pycache__/
-*.py[cod]
-dist/
-build/
-target/
-.env
-.env.*
+# Go build artifacts
+/dothub
+*.exe
+*.test
+*.out
 
 # Системные и редакторские файлы
 .DS_Store
