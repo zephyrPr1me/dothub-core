@@ -1,0 +1,17 @@
+# Зависимости и сборки
+node_modules/
+__pycache__/
+*.py[cod]
+dist/
+build/
+target/
+.env
+.env.*
+
+# Системные и редакторские файлы
+.DS_Store
+Thumbs.db
+*.swp
+
+# Папку .kiro оставляем в репозитории для проверки жюри
+!.kiro/
