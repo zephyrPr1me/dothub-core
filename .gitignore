@@ -1,8 +1,11 @@
 # Go build artifacts
 /dothub
+/bin/
 *.exe
 *.test
 *.out
+coverage.out
+coverage.html
 
 # Системные и редакторские файлы
 .DS_Store

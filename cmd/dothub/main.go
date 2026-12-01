@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/arthas/dothub/internal/cli"
+	"github.com/zephyrPr1me/dothub-core/internal/cli"
 )
 
 // Set by -ldflags at build time.

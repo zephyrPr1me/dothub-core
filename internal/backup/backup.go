@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/arthas/dothub/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
 )
 
 // Snapshot copies src into backupsDir with a timestamped name:

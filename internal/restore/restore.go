@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/arthas/dothub/internal/backup"
-	"github.com/arthas/dothub/internal/config"
-	"github.com/arthas/dothub/internal/git"
+	"github.com/zephyrPr1me/dothub-core/internal/backup"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/git"
 )
 
 // Options controls the behaviour of a restore operation.

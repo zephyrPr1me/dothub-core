@@ -4,7 +4,7 @@ SHELL := /bin/bash
 APP_NAME  := dothub
 CMD_PATH  := ./cmd/dothub
 BUILD_DIR := ./bin
-MODULE    := github.com/arthas/dothub
+MODULE    := github.com/zephyrPr1me/dothub-core
 
 # ── Build metadata injected via ldflags ───────────────────────────────────────
 VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")

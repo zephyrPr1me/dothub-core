@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/arthas/dothub/internal/config"
-	"github.com/arthas/dothub/internal/git"
-	"github.com/arthas/dothub/internal/restore"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/git"
+	"github.com/zephyrPr1me/dothub-core/internal/restore"
 )
 
 // newTestRepo sets up a minimal DotHub-style git repository in a temp dir

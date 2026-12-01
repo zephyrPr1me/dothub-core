@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/arthas/dothub/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
 )
 
 // ─── HashFile ────────────────────────────────────────────────────────────────

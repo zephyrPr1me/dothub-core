@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/arthas/dothub/internal/backup"
-	"github.com/arthas/dothub/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/backup"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
 )
 
 func TestSnapshot_CreatesBackupFile(t *testing.T) {

@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/arthas/dothub/internal/config"
-	"github.com/arthas/dothub/internal/environment"
-	"github.com/arthas/dothub/internal/git"
-	"github.com/arthas/dothub/internal/restore"
-	"github.com/arthas/dothub/internal/scanner"
+	"github.com/zephyrPr1me/dothub-core/internal/config"
+	"github.com/zephyrPr1me/dothub-core/internal/environment"
+	"github.com/zephyrPr1me/dothub-core/internal/git"
+	"github.com/zephyrPr1me/dothub-core/internal/restore"
+	"github.com/zephyrPr1me/dothub-core/internal/scanner"
 )
 
 // Run dispatches args[0] to the matching subcommand.

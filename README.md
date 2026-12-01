@@ -6,7 +6,7 @@ DotHub Core is a lightweight Linux dotfile manager written in Go with no externa
 
 **Category:** Frankenstein — Kiroween 2026  
 **Language:** Go 1.21+ · standard library only · external `git` via `os/exec`
-
+**Version** 0.1.0
 ---
 
 ## The Problem
@@ -41,10 +41,10 @@ No reinventing git internals. No external Go modules. Just the right pieces asse
 
 ```bash
 # Install directly with go install
-go install github.com/arthas/dothub/cmd/dothub@latest
+go install github.com/zephyrPr1me/dothub-core/cmd/dothub@latest
 
 # Or clone and build locally
-git clone https://github.com/arthas/dothub
+git clone https://github.com/zephyrPr1me/dothub-core
 cd dothub
 make build          # → ./bin/dothub
 ./bin/dothub help
