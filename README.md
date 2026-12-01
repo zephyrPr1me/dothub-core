@@ -5,7 +5,7 @@
 DotHub Core is a lightweight Linux dotfile manager written in Go with no external dependencies. It detects your environment, discovers configuration files, tracks them in a local git repository, and restores them safely — with a verified, sha256-checked backup snapshot before every overwrite.
 
 **Category:** Frankenstein — Kiroween 2026  
-**Language:** Go 1.21+ · standard library only · external `git` via `os/exec`  
+**Language:** Go 1.26+ · Bubble Tea v1 · Lip Gloss v2 · external `git` via `os/exec`  
 **Version:** v0.1.0
 
 ---
@@ -33,7 +33,7 @@ No reinventing git internals. No external Go modules. Just the right pieces asse
 
 ## Requirements
 
-- Go 1.21 or later
+- Go 1.26 or later
 - `git` on `$PATH`
 - Linux (reads `/etc/os-release`; storage under `~/.local/share/dothub/`)
 
@@ -111,6 +111,7 @@ dothub restore .zshrc --commit a72a1f2 --yes
 | `dothub history` | Show commit log: short hash, date, message |
 | `dothub diff` | Show what changed in live dotfiles since the last `save` |
 | `dothub restore <target>` | Restore a dotfile from HEAD (or `--commit <hash>`) |
+| `dothub tui` | Launch the interactive terminal dashboard |
 | `dothub --version` | Print version, commit, and build timestamp |
 | `dothub help` | Show usage summary |
 
@@ -189,11 +190,16 @@ internal/
 ├── scanner/scan.go             Checks known dotfiles under $HOME
 ├── git/git.go                  os/exec wrapper: Add, Commit, Log, Diff, Show, ResolveRev
 ├── backup/backup.go            Timestamped snapshot with sha256 verification
-└── restore/restore.go          resolve → validate → backup → write → verify
+├── restore/restore.go          resolve → validate → backup → write → verify
+└── tui/                        Interactive terminal dashboard (Bubble Tea + Lip Gloss)
+    ├── model.go                Root model, screen enum, data structs
+    ├── update.go               Init, loadData cmd, Update dispatcher
+    ├── view.go                 View: header, tabs, body (4 screens), footer
+    └── styles.go               Lip Gloss colour palette and style definitions
 ```
 
 **Design constraints (from steering rules):**
-- Standard library only — zero external Go modules.
+- Standard library for all business logic — only Bubble Tea and Lip Gloss added for the TUI layer.
 - `git` is an external CLI tool; no git internals are reimplemented.
 - `manifest.json` is the single source of truth for all path mapping.
 - All file writes are atomic: write `.tmp` → `os.Rename`.
@@ -222,6 +228,31 @@ make help       # list all targets
 All tests use `t.TempDir()` and `t.Setenv("HOME", ...)` for full filesystem isolation — they never touch your real home directory. Running `make test` from a clean checkout is safe on any machine.
 
 Current coverage: **restore 76 %** · **backup 67 %** · **config 60 %** · **cli 48 %**
+
+---
+
+## TUI Dashboard
+
+Launch with `dothub tui`. Requires a terminal at least 80×24; looks best at 120×35.
+
+**Screens:**
+
+| Key | Screen | Shows |
+|---|---|---|
+| `1` | Dashboard | Distro, shell, git status, repo init, tracked count, last commit, scan summary |
+| `2` | Configs | All known dotfiles with on-disk and tracked status |
+| `3` | History | Commit log: short hash, date, message |
+| `4` | Changes | Live `git diff` output with syntax colouring |
+
+**Navigation:**
+
+| Key | Action |
+|---|---|
+| `↑` / `k` | Move cursor up |
+| `↓` / `j` | Move cursor down |
+| `1`–`4` | Switch screen |
+| `Esc` | Return to Dashboard |
+| `q` / `Ctrl+C` | Quit |
 
 ---
 

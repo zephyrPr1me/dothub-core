@@ -20,6 +20,9 @@ func main() {
 		return
 	}
 
+	// Inject version into the CLI package so the tui command can display it.
+	cli.Version = version
+
 	if err := cli.Run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

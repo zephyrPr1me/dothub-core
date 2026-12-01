@@ -9,12 +9,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/zephyrPr1me/dothub-core/internal/config"
 	"github.com/zephyrPr1me/dothub-core/internal/environment"
 	"github.com/zephyrPr1me/dothub-core/internal/git"
 	"github.com/zephyrPr1me/dothub-core/internal/restore"
 	"github.com/zephyrPr1me/dothub-core/internal/scanner"
+	"github.com/zephyrPr1me/dothub-core/internal/tui"
 )
+
+// Version is set by main so the tui command can display it.
+var Version = "dev"
 
 // Run dispatches args[0] to the matching subcommand.
 // It is called from main with os.Args[1:].
@@ -41,12 +46,23 @@ func Run(args []string) error {
 		return cmdDiff()
 	case "restore":
 		return cmdRestore(args[1:])
+	case "tui":
+		return cmdTUI()
 	case "help", "--help", "-h":
 		printUsage()
 		return nil
 	default:
 		return fmt.Errorf("unknown command %q — run 'dothub help' for usage", args[0])
 	}
+}
+
+// ─── tui ─────────────────────────────────────────────────────────────────────
+
+func cmdTUI() error {
+	m := tui.New(Version)
+	p := tea.NewProgram(m, tea.WithAltScreen())
+	_, err := p.Run()
+	return err
 }
 
 // ─── init ────────────────────────────────────────────────────────────────────
@@ -555,6 +571,7 @@ Commands:
   history                       Show commit history
   diff                          Show live dotfiles vs last save
   restore <target> [--commit]   Restore a dotfile from a saved commit
+  tui                           Launch the interactive terminal dashboard
   help                          Show this message
 
 Restore flags:
